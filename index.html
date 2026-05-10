@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>grassmachi 🌿 — garden life simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Fredoka+One&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   ROOT TOKENS
+   ============================================================ */
+:root {
+  --sky-morning:   linear-gradient(180deg,#ffe0a0 0%,#ffcc70 30%,#b5e8a0 70%,#7dc96a 100%);
+  --sky-day:       linear-gradient(180deg,#87ceeb 0%,#b8e4f9 40%,#d4f1e3 70%,#a8d8a0 100%);
+  --sky-sunset:    linear-gradient(180deg,#ff7043 0%,#ff8c69 25%,#ffb347 50%,#7dc96a 100%);
+  --sky-night:     linear-gradient(180deg,#0d1b2a 0%,#1a2a4a 40%,#2d4a6b 70%,#2a5c3a 100%);
+  --sky-rain:      linear-gradient(180deg,#607d8b 0%,#78909c 40%,#90a4ae 70%,#6a9b72 100%);
+
+  --green-dark:  #3a7d44;
+  --green-mid:   #5dba6a;
+  --green-light: #9ee8a0;
+  --green-pale:  #d5f5d8;
+  --soil:        #a0522d;
+  --white:       #fff;
+  --card-bg:     rgba(255,255,255,0.55);
+  --card-border: rgba(255,255,255,0.7);
+  --shadow:      0 8px 32px rgba(60,120,60,0.18);
+
+  --font-display: 'Fredoka One', cursive;
+  --font-body:    'Nunito', sans-serif;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+
+body {
+  font-family: var(--font-body);
+  min-height: 100vh;
+  background: var(--sky-day);
+  overflow-x: hidden;
+  transition: background 1.8s ease;
+  user-select: none;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ctext y='22' font-size='22'%3E🌿%3C/text%3E%3C/svg%3E") 8 22, auto;
+}
+
+/* ======================== SCENE WRAPPER ======================== */
+#scene {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 120px;
+}
+
+/* ======================== SKY LAYER ======================== */
+#sky { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+/* ======================== STARS ======================== */
+#stars {
+  position: absolute; inset: 0; z-index: 1;
+  pointer-events: none; opacity: 0;
+  transition: opacity 1.5s;
+}
+.star {
+  position: absolute;
+  background: #fff;
+  border-radius: 50%;
+  animation: twinkle 2s ease-in-out infinite alternate;
+}
+@keyframes twinkle { from{opacity:0.3;transform:scale(1)} to{opacity:1;transform:scale(1.4)} }
+
+/* ======================== SUN / MOON ======================== */
+#sunmoon {
+  position: fixed; top: 48px; right: 80px; z-index: 102;
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #ffe066, #ffb300);
+  box-shadow: 0 0 40px 16px rgba(255,200,0,0.45);
+  transition: all 1.4s ease;
+  pointer-events: none;
+}
+.moon-mode #sunmoon {
+  background: radial-gradient(circle at 38% 38%, #e8e8d0, #bfc0a0);
+  box-shadow: 0 0 30px 10px rgba(200,210,180,0.4);
+}
+
+/* ======================== CLOUDS ======================== */
+.cloud {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  animation: driftCloud linear infinite;
+  cursor: pointer;
+  pointer-events: all;
+}
+.cloud-body {
+  position: relative;
+}
+.cloud-body span {
+  display: block;
+  position: absolute;
+  background: rgba(255,255,255,0.92);
+  border-radius: 50%;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+}
+@keyframes driftCloud {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(calc(100vw + 300px)); }
+}
+.cloud:hover .cloud-body span { background: #cde8ff; }
+
+/* ======================== LEAVES ======================== */
+.leaf {
+  position: fixed; pointer-events: none; z-index: 200;
+  font-size: 20px;
+  animation: leafFall linear forwards;
+}
+@keyframes leafFall {
+  0%   { opacity:1; transform: translateY(0) rotate(0deg) translateX(0); }
+  50%  { transform: translateY(40vh) rotate(180deg) translateX(40px); }
+  100% { opacity:0; transform: translateY(90vh) rotate(360deg) translateX(-20px); }
+}
+
+/* ======================== GROUND ======================== */
+#ground {
+  position: relative; z-index: 10;
+  width: 100%;
+  min-height: 180px;
+  background: linear-gradient(to bottom, #5dba6a 0%, #3a7d44 40%, #2d6038 100%);
+  border-radius: 60px 60px 0 0 / 30px 30px 0 0;
+  overflow: visible;
+}
+
+/* ======================== GRASS BLADES ======================== */
+#grass-layer {
+  position: absolute; bottom: 140px; left: 0; right: 0;
+  height: 80px; z-index: 9;
+  display: flex; align-items: flex-end;
+  overflow: hidden;
+}
+.gblade {
+  flex-shrink: 0;
+  border-radius: 50% 50% 0 0;
+  transform-origin: bottom center;
+  animation: swayBlade ease-in-out infinite alternate;
+}
+@keyframes swayBlade {
+  from { transform: rotate(-7deg) skewX(-2deg); }
+  to   { transform: rotate(7deg)  skewX(2deg); }
+}
+
+/* ======================== OBJECTS LAYER ======================== */
+#objects {
+  position: absolute; bottom: 140px; left: 0; right: 0;
+  height: 300px; z-index: 11;
+  pointer-events: none;
+  width: 100%;
+}
+#objects > * { pointer-events: all; }
+
+/* ======================== PLANT / TREE ======================== */
+#plant-zone {
+  position: absolute; left: 50%; bottom: 0;
+  transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+  cursor: pointer;
+}
+#plant-pot {
+  width: 60px; height: 50px;
+  background: #c0612e;
+  border-radius: 8px 8px 14px 14px;
+  position: relative; z-index: 2;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+#plant-pot::before {
+  content:'';
+  position: absolute; top:-8px; left:-6px; right:-6px; height:14px;
+  background: #d4743a; border-radius: 6px;
+}
+#plant-stem {
+  width: 8px;
+  background: linear-gradient(to top, #3a7d44, #5dba6a);
+  border-radius: 4px;
+  margin-bottom: -2px;
+  transition: height 0.6s cubic-bezier(.34,1.56,.64,1);
+  height: 30px;
+  position: relative; z-index: 1;
+}
+#plant-head {
+  width: 60px; height: 60px;
+  background: radial-gradient(circle at 40% 40%, #7ec86a, #3a7d44);
+  border-radius: 50%;
+  transition: all 0.6s cubic-bezier(.34,1.56,.64,1);
+  position: relative;
+  box-shadow: 0 4px 16px rgba(60,120,60,0.3);
+}
+#plant-head.grown {
+  background: radial-gradient(circle at 40% 40%, #a8e06a, #4a9e44);
+}
+.bloom {
+  position: absolute;
+  font-size: 22px;
+  animation: bloomPop 0.5s cubic-bezier(.34,1.56,.64,1) forwards;
+  pointer-events: none;
+}
+@keyframes bloomPop {
+  from { transform: scale(0) rotate(-30deg); opacity:0; }
+  to   { transform: scale(1) rotate(0deg);   opacity:1; }
+}
+#water-ripple {
+  position: absolute; bottom: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 0; height: 0;
+  border-radius: 50%;
+  background: rgba(100,180,255,0.25);
+  pointer-events: none;
+  transition: none;
+}
+#water-ripple.splash {
+  animation: ripple 0.6s ease-out forwards;
+}
+@keyframes ripple {
+  from { width:0;height:0;opacity:0.7;margin-left:0;margin-bottom:0; }
+  to   { width:120px;height:40px;opacity:0;margin-left:-60px;margin-bottom:-20px; }
+}
+#water-drops {
+  position: absolute; bottom: 60px; left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  pointer-events: none;
+}
+.wdrop {
+  display: inline-block;
+  width: 6px; height: 10px;
+  background: #5bc8f5;
+  border-radius: 50% 50% 40% 40%;
+  margin: 0 3px;
+  animation: dropFall 0.5s ease-in forwards;
+}
+@keyframes dropFall {
+  from { transform:translateY(0); opacity:1; }
+  to   { transform:translateY(60px); opacity:0; }
+}
+
+/* ======================== BIRD FEEDER ======================== */
+#feeder-zone {
+  position: absolute; right: 15%; bottom: 0;
+  display: flex; flex-direction: column; align-items: center;
+  cursor: pointer;
+}
+#feeder-pole {
+  width: 8px; height: 110px;
+  background: linear-gradient(to right, #8B6914, #c09328);
+  border-radius: 4px;
+}
+#feeder-house {
+  width: 70px; height: 50px;
+  background: #e8c46a;
+  border-radius: 8px;
+  border: 3px solid #c09328;
+  position: relative;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+}
+#feeder-house::before {
+  content:'';
+  position:absolute; top:-22px; left:-6px; right:-6px;
+  border-left:8px solid transparent;
+  border-right:8px solid transparent;
+  border-bottom:24px solid #c0612e;
+}
+#feeder-house::after {
+  content:'🌾';
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  font-size:20px;
+}
+
+.seed {
+  position: absolute;
+  font-size: 10px;
+  animation: seedFall 0.8s ease-in forwards;
+  pointer-events: none;
+  z-index: 30;
+}
+@keyframes seedFall {
+  from { transform:translateY(0) rotate(0deg); opacity:1; }
+  to   { transform:translateY(80px) rotate(180deg); opacity:0; }
+}
+
+.bird {
+  position: absolute;
+  font-size: 26px;
+  cursor: pointer;
+  animation: birdArrive 0.5s ease-out forwards;
+  z-index: 25;
+  transition: transform 0.1s;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+}
+.bird:hover { transform: scale(1.15); }
+@keyframes birdArrive {
+  from { transform: translateX(60px) scale(0.6); opacity:0; }
+  to   { transform: translateX(0) scale(1); opacity:1; }
+}
+.bird.eating { animation: peck 0.3s ease-in-out infinite alternate; }
+@keyframes peck {
+  from { transform: rotate(-5deg) translateY(0); }
+  to   { transform: rotate(5deg) translateY(3px); }
+}
+
+/* ======================== BUTTERFLIES ======================== */
+.butterfly {
+  position: absolute;
+  font-size: 28px;
+  cursor: pointer;
+  z-index: 20;
+  pointer-events: all;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.15));
+  transition: transform 0.05s;
+  animation: flapWings 0.4s ease-in-out infinite alternate;
+}
+@keyframes flapWings {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0.6); }
+}
+.butterfly.caught {
+  animation: caughtPop 0.4s ease forwards !important;
+  pointer-events: none;
+}
+@keyframes caughtPop {
+  0%  { transform:scale(1); opacity:1; }
+  50% { transform:scale(1.8); opacity:0.8; }
+  100%{ transform:scale(0) rotate(90deg); opacity:0; }
+}
+
+/* ======================== RAIN ======================== */
+#rain-layer {
+  position: fixed; inset: 0; z-index: 150;
+  pointer-events: none; display: none;
+  overflow: hidden;
+}
+.raindrop {
+  position: absolute; top: -20px;
+  width: 2px; border-radius: 2px;
+  background: linear-gradient(to bottom, transparent, rgba(100,180,255,0.7));
+  animation: rainFall linear infinite;
+}
+@keyframes rainFall {
+  from { transform: translateY(-20px); }
+  to   { transform: translateY(110vh); }
+}
+
+/* ======================== RAINBOW ======================== */
+#rainbow {
+  position: absolute; left: 50%; top: 60px;
+  transform: translateX(-50%);
+  width: 500px; height: 250px;
+  pointer-events: none; z-index: 4;
+  opacity: 0; transition: opacity 1.5s;
+}
+#rainbow.show { opacity: 0.7; }
+#rainbow svg { width: 100%; height: 100%; }
+
+/* ======================== GARDEN SECTION ======================== */
+#garden-section {
+  position: relative; z-index: 30;
+  background: linear-gradient(to bottom, rgba(168,232,160,0.4), rgba(212,241,216,0.6));
+  backdrop-filter: blur(8px);
+  padding: 50px 24px;
+  margin-top: 40px;
+  border-top: 3px dashed rgba(60,125,68,0.4);
+}
+.garden-title {
+  font-family: var(--font-display);
+  font-size: 32px;
+  color: var(--green-dark);
+  text-align: center;
+  margin-bottom: 48px;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  letter-spacing: 1px;
+}
+
+.garden-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 28px;
+  max-width: 1200px;
+  margin: 0 auto;
+  justify-items: center;
+}
+
+/* ======================== HOBBY CIRCULAR CARDS ======================== */
+.hobby-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.7);
+  backdrop-filter: blur(12px);
+  border: 3px solid rgba(255,255,255,0.8);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(.34,1.56,.64,1);
+  box-shadow: 0 8px 28px rgba(60,120,60,0.16);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.hobby-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.6), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.hobby-card:hover {
+  transform: translateY(-12px) scale(1.08);
+  box-shadow: 0 16px 40px rgba(60,120,60,0.28);
+  background: rgba(255,255,255,0.9);
+  border-color: rgba(93,186,106,0.6);
+}
+
+.hobby-card:hover::before {
+  opacity: 1;
+}
+
+.hobby-icon {
+  font-size: 54px;
+  line-height: 1;
+  display: block;
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  position: relative;
+  z-index: 2;
+}
+
+.hobby-card:hover .hobby-icon {
+  transform: scale(1.35) rotate(8deg);
+}
+
+.hobby-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--green-dark);
+  font-weight: 800;
+  position: relative;
+  z-index: 2;
+  letter-spacing: 0.3px;
+}
+
+.hobby-stat {
+  font-size: 10px;
+  color: rgba(60,120,60,0.65);
+  font-weight: 700;
+  position: relative;
+  z-index: 2;
+  line-height: 1.2;
+}
+
+.hobby-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: var(--green-dark);
+  color: #fff;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 900;
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 3;
+  box-shadow: 0 2px 8px rgba(60,120,60,0.3);
+  transition: transform 0.2s;
+}
+
+.hobby-card:hover .hobby-counter {
+  transform: scale(1.2);
+}
+
+/* ======================== QUOTE STRIP ======================== */
+#quote-strip {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 101;
+  text-align: center;
+  padding: 14px 24px;
+  background: rgba(255,255,255,0.35);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid rgba(255,255,255,0.5);
+  font-family: var(--font-display);
+  font-size: clamp(13px,2vw,18px);
+  color: var(--green-dark);
+  cursor: pointer;
+  transition: background 0.2s;
+  letter-spacing: 0.2px;
+  line-height: 1.4;
+}
+#quote-strip:hover { background: rgba(255,255,255,0.55); }
+#quote-strip span { margin-right: 8px; }
+
+/* ======================== COUNTER ======================== */
+#counter-bar {
+  position: fixed; top: 50px; left: 0; right: 0; z-index: 101;
+  background: rgba(255,255,255,0.38);
+  backdrop-filter: blur(10px);
+  border-bottom: 2px solid rgba(255,255,255,0.5);
+  display: flex; justify-content: center; align-items: center;
+  gap: 24px; flex-wrap: wrap;
+  padding: 12px 16px;
+  overflow-x: auto;
+}
+.counter-item {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-body); font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.counter-num {
+  font-family: var(--font-display);
+  font-size: 20px; color: var(--green-dark);
+}
+.counter-label { 
+  font-size: 10px; 
+  color: #555; 
+  font-weight: 700; 
+  text-transform: uppercase; 
+  letter-spacing: 0.5px;
+}
+
+/* ======================== TOOLBAR ======================== */
+#toolbar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 105;
+  display: flex; justify-content: center; align-items: center;
+  gap: 8px; flex-wrap: wrap;
+  padding: 12px 12px;
+  background: rgba(255,255,255,0.4);
+  backdrop-filter: blur(12px);
+  border-top: 2px solid rgba(255,255,255,0.5);
+  overflow-x: auto;
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+}
+.tool-btn {
+  font-family: var(--font-display);
+  font-size: 12px;
+  padding: 9px 18px;
+  border: 2.5px solid rgba(255,255,255,0.7);
+  border-radius: 999px;
+  background: rgba(255,255,255,0.65);
+  color: var(--green-dark);
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 12px rgba(60,120,60,0.10);
+  display: flex; align-items: center; gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+.tool-btn:hover {
+  background: rgba(255,255,255,0.95);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(60,120,60,0.18);
+}
+.tool-btn.active {
+  background: var(--green-dark);
+  color: #fff;
+  border-color: var(--green-dark);
+}
+
+/* ======================== SCORE POPUP ======================== */
+.score-pop {
+  position: fixed;
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  pointer-events: none;
+  z-index: 9999;
+  animation: scoreFloat 1.2s ease-out forwards;
+}
+@keyframes scoreFloat {
+  from { transform: translateY(0) scale(1); opacity: 1; }
+  to   { transform: translateY(-90px) scale(0.8); opacity: 0; }
+}
+
+/* ======================== TOAST ======================== */
+#toast {
+  position: fixed; bottom: 90px; left: 50%;
+  transform: translateX(-50%) translateY(100px);
+  background: rgba(40,80,40,0.92);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 15px;
+  padding: 14px 28px;
+  border-radius: 999px;
+  z-index: 9998;
+  transition: transform 0.4s cubic-bezier(.34,1.56,.64,1);
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+}
+#toast.show { transform: translateX(-50%) translateY(0); }
+
+/* ======================== FIREFLIES ======================== */
+.firefly {
+  position: absolute;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #ffe066;
+  box-shadow: 0 0 8px 4px rgba(255,224,0,0.6);
+  pointer-events: none; z-index: 15;
+  opacity: 0;
+  animation: fireflies ease-in-out infinite alternate;
+}
+@keyframes fireflies {
+  0%  { opacity: 0; }
+  50% { opacity: 0.9; }
+  100%{ opacity: 0.1; }
+}
+
+/* ======================== DECO TREES ======================== */
+.deco-tree {
+  position: absolute; bottom: 140px;
+  pointer-events: none; z-index: 12;
+}
+
+/* ======================== RESPONSIVE ======================== */
+@media(max-width:800px) {
+  .tool-btn { 
+    font-size: 11px; 
+    padding: 7px 14px; 
+  }
+  .garden-grid { 
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); 
+    gap: 20px; 
+  }
+  .hobby-card {
+    width: 130px;
+    height: 130px;
+  }
+  .hobby-icon { font-size: 48px; }
+  .hobby-name { font-size: 12px; }
+  #counter-bar { gap: 16px; }
+  .counter-num { font-size: 18px; }
+  #garden-section { padding: 40px 16px; }
+  .garden-title { font-size: 28px; margin-bottom: 36px; }
+}
+
+@media(max-width:600px) {
+  .tool-btn { font-size: 10px; padding: 6px 12px; }
+  .garden-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .hobby-card {
+    width: 110px;
+    height: 110px;
+  }
+  .hobby-icon { font-size: 42px; }
+  .hobby-name { font-size: 11px; }
+  .hobby-stat { font-size: 9px; }
+  #counter-bar { 
+    gap: 12px; 
+    font-size: 13px;
+  }
+  .counter-num { font-size: 16px; }
+  #quote-strip { font-size: 12px; }
+  #toolbar { padding: 10px 8px; gap: 6px; }
+}
+</style>
+</head>
+<body>
+
+<!-- =================== TOP BARS =================== -->
+<div id="quote-strip" onclick="newQuote()">
+  <span>🌿</span><span id="quote-text">Grass has seen less screen time than you.</span> <span style="opacity:0.5;font-size:11px;">(click)</span>
+</div>
+
+<div id="counter-bar">
+  <div class="counter-item">
+    <span>⏱️</span>
+    <div style="font-size:12px;">
+      <div class="counter-num" id="grass-timer" style="font-size:16px;">00:00:00</div>
+      <div class="counter-label">mins grass</div>
+    </div>
+  </div>
+  <div class="counter-item">
+    <span>🌱</span>
+    <div style="font-size:12px;">
+      <div class="counter-num" id="plant-score" style="font-size:16px;">0</div>
+      <div class="counter-label">plants</div>
+    </div>
+  </div>
+  <div class="counter-item">
+    <span>🐦</span>
+    <div style="font-size:12px;">
+      <div class="counter-num" id="bird-score" style="font-size:16px;">0</div>
+      <div class="counter-label">birds</div>
+    </div>
+  </div>
+  <div class="counter-item">
+    <span>🦋</span>
+    <div style="font-size:12px;">
+      <div class="counter-num" id="butterfly-score" style="font-size:16px;">0</div>
+      <div class="counter-label">caught</div>
+    </div>
+  </div>
+  <div class="counter-item">
+    <span>📚</span>
+    <div style="font-size:12px;">
+      <div class="counter-num" id="hobby-score" style="font-size:16px;">0</div>
+      <div class="counter-label">hobbies</div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== MAIN SCENE =================== -->
+<div id="scene">
+  <!-- Sky -->
+  <div id="sky"></div>
+  <!-- Stars (night) -->
+  <div id="stars"></div>
+  <!-- Sun/Moon -->
+  <div id="sunmoon"></div>
+  <!-- Rainbow -->
+  <div id="rainbow">
+    <svg viewBox="0 0 500 250" fill="none">
+      <path d="M10 240 Q250 -60 490 240" stroke="#ff4444" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <path d="M28 240 Q250 -30 472 240" stroke="#ff8800" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <path d="M46 240 Q250  0  454 240" stroke="#ffee00" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <path d="M64 240 Q250  28 436 240" stroke="#44cc44" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <path d="M82 240 Q250  56 418 240" stroke="#4488ff" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <path d="M98 240 Q250  78 402 240" stroke="#aa44ff" stroke-width="10" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
+
+  <!-- Decorative trees -->
+  <div class="deco-tree" style="left:-10px;bottom:140px;">
+    <svg width="180" height="280" viewBox="0 0 180 280">
+      <rect x="78" y="200" width="24" height="80" rx="8" fill="#8B6914"/>
+      <ellipse cx="90" cy="195" rx="72" ry="58" fill="#3a7d44"/>
+      <ellipse cx="90" cy="148" rx="60" ry="48" fill="#4a9e50"/>
+      <ellipse cx="90" cy="108" rx="46" ry="40" fill="#5dba6a"/>
+      <ellipse cx="90" cy="75"  rx="34" ry="32" fill="#7ec86a"/>
+      <ellipse cx="74" cy="115" rx="18" ry="14" fill="#9ee8a0" opacity="0.5"/>
+    </svg>
+  </div>
+  <div class="deco-tree" style="right:-10px;bottom:140px;transform:scaleX(-1);">
+    <svg width="150" height="240" viewBox="0 0 150 240">
+      <rect x="65" y="170" width="20" height="70" rx="7" fill="#8B6914"/>
+      <ellipse cx="75" cy="165" rx="60" ry="50" fill="#3a7d44"/>
+      <ellipse cx="75" cy="124" rx="50" ry="42" fill="#4a9e50"/>
+      <ellipse cx="75" cy="90"  rx="38" ry="34" fill="#5dba6a"/>
+      <ellipse cx="75" cy="62"  rx="28" ry="28" fill="#7ec86a"/>
+    </svg>
+  </div>
+
+  <!-- Clouds -->
+  <div id="cloud-layer" style="position:absolute;inset:0;z-index:3;pointer-events:none;"></div>
+
+  <!-- Rain -->
+  <div id="rain-layer"></div>
+
+  <!-- Grass -->
+  <div id="grass-layer"></div>
+
+  <!-- Objects (Plant, Feeder) -->
+  <div id="objects">
+    <!-- PLANT -->
+    <div id="plant-zone" onclick="waterPlant(event)">
+      <div id="plant-head">
+        <div id="plant-blooms"></div>
+      </div>
+      <div id="plant-stem"></div>
+      <div id="plant-pot"></div>
+      <div id="water-ripple"></div>
+      <div id="water-drops"></div>
+      <div style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-family:var(--font-display);font-size:12px;color:#fff;background:rgba(60,120,60,0.55);border-radius:999px;padding:3px 12px;white-space:nowrap;pointer-events:none;">click to water 💧</div>
+    </div>
+
+    <!-- FEEDER -->
+    <div id="feeder-zone" onclick="feedBirds(event)">
+      <div id="feeder-house"></div>
+      <div id="feeder-pole"></div>
+      <div id="bird-container"></div>
+      <div style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-family:var(--font-display);font-size:12px;color:#fff;background:rgba(60,120,60,0.55);border-radius:999px;padding:3px 12px;white-space:nowrap;pointer-events:none;">click to feed 🌾</div>
+    </div>
+  </div>
+
+  <!-- Ground -->
+  <div id="ground"></div>
+
+  <!-- Butterflies container -->
+  <div id="butterfly-layer" style="position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden;"></div>
+
+  <!-- Fireflies container -->
+  <div id="firefly-layer" style="position:absolute;inset:0;z-index:16;pointer-events:none;overflow:hidden;"></div>
+
+  <!-- =================== GARDEN SECTION =================== -->
+  <div id="garden-section">
+    <div class="garden-title">✨ My Garden Life ✨</div>
+    <div class="garden-grid" id="hobby-grid"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- =================== TOOLBAR =================== -->
+<div id="toolbar">
+  <button class="tool-btn active" id="btn-day"     onclick="setMode('day')">    ☀️ Day</button>
+  <button class="tool-btn"        id="btn-morning" onclick="setMode('morning')">🌅 Morn</button>
+  <button class="tool-btn"        id="btn-sunset"  onclick="setMode('sunset')"> 🌇 Sun</button>
+  <button class="tool-btn"        id="btn-night"   onclick="setMode('night')">  🌙 Night</button>
+  <button class="tool-btn"        id="btn-rain"    onclick="setMode('rain')">   🌧️ Rain</button>
+  <button class="tool-btn"        id="btn-butter"  onclick="spawnButterflies()">🦋 Flap</button>
+  <button class="tool-btn"        id="btn-seeds"   onclick="feedBirds()">       🌾 Seeds</button>
+  <button class="tool-btn"        id="btn-leaf"    onclick="releaseLeaves()">   🍂 Leaf</button>
+  <button class="tool-btn"        id="btn-cloud"   onclick="addCloud()">        ☁️ Cloud</button>
+</div>
+
+<script>
+/* ====================================================
+   DATA
+   ==================================================== */
+const QUOTES = [
+  "Grass has seen less screen time than you. 🌿",
+  "Your eyes need trees. Your soul needs dirt. 🌳",
+  "NPCs touch grass. Why not you? 🎮",
+  "Bro is running on 3% battery. The charger is outside. 🔋",
+  "You have seen more loading screens than sunsets. Fix that. 🌄",
+  "Every pixel you stare at is a flower that didn't get to wave at you. 🌸",
+  "The birds are tweeting. Not on X. Outside. 🐦",
+  "Your WiFi signal is strong. Your vitamin D? Not so much. ☀️",
+  "Outside.exe is available. Would you like to install? 🖥️",
+  "Copium levels: maximum. Chlorophyll levels: zero. 🌱",
+  "Touch grass. Not as a meme. Actually touch it. It's free. 💸",
+  "The sky has no notification badges. Go look at it. 🌤️",
+  "Your RAM is full. Clear it with a walk. 🚶",
+  "Even snails go outside. Just saying. 🐌",
+  "Nature has a 60fps no-lag experience. And it's free. 🎯",
+  "Touching grass improves FPS in life. Trust me. 📊",
+  "Sunsets are better than TikTok. I said what I said. 🌅",
+  "Your mental health.exe needs an update. It's called: go outside. 🌲",
+  "Grass doesn't ask for likes. But you should still touch it. 💚",
+  "The forest called. You should answer. 📞🌳",
+];
+
+const BIRD_EMOJIS = ['🐦','🦜','🐧','🦉','🦚','🐤','🦅','🦆','🕊️'];
+const BUTTERFLY_EMOJIS = ['🦋','🪲','🐛','🐝','🦗'];
+const LEAF_EMOJIS = ['🍃','🍂','🍁','🌿','🌾'];
+
+const HOBBIES = [
+  { name: 'Reading', icon: '📚', key: 'reading', energy: 20, effects: 'Wisdom' },
+  { name: 'Playing', icon: '🎮', key: 'playing', energy: 25, effects: 'Joy' },
+  { name: 'Water', icon: '💧', key: 'water', energy: 15, effects: 'Health' },
+  { name: 'Sleep', icon: '😴', key: 'sleep', energy: 40, effects: 'Energy' },
+  { name: 'Study', icon: '🎓', key: 'study', energy: 30, effects: 'Focus' },
+  { name: 'Meditate', icon: '🧘', key: 'meditate', energy: 35, effects: 'Peace' },
+  { name: 'Art', icon: '🎨', key: 'art', energy: 22, effects: 'Beauty' },
+  { name: 'Yoga', icon: '🤸', key: 'yoga', energy: 28, effects: 'Balance' },
+];
+
+/* ====================================================
+   STATE
+   ==================================================== */
+let plantLevel  = 0;
+let plantWaters = 0;
+let birdsFed    = 0;
+let butterfliesCaught = 0;
+let hobbiesCompleted = 0;
+let currentMode = 'day';
+let rainActive  = false;
+let startTime   = Date.now();
+let hobbyScores = {};
+
+HOBBIES.forEach(h => hobbyScores[h.key] = 0);
+
+/* ====================================================
+   GRASS BLADES
+   ==================================================== */
+(function buildGrass(){
+  const g = document.getElementById('grass-layer');
+  const greens = ['#3a7d44','#4a9e50','#5dba6a','#7ec86a','#9ee8a0','#2d6038'];
+  for(let i=0;i<200;i++){
+    const b = document.createElement('div');
+    b.className = 'gblade';
+    const h = 30 + Math.random()*70;
+    const w = 5 + Math.random()*8;
+    const c = greens[Math.floor(Math.random()*greens.length)];
+    b.style.cssText = `width:${w}px;height:${h}px;background:linear-gradient(to top,#2d6038,${c});
+      animation-duration:${1.8+Math.random()*2}s;animation-delay:${Math.random()*2}s;`;
+    g.appendChild(b);
+  }
+})();
+
+/* ====================================================
+   STARS
+   ==================================================== */
+(function buildStars(){
+  const s = document.getElementById('stars');
+  for(let i=0;i<80;i++){
+    const star = document.createElement('div');
+    star.className='star';
+    const sz = 1+Math.random()*3;
+    star.style.cssText=`width:${sz}px;height:${sz}px;
+      left:${Math.random()*100}%;top:${Math.random()*60}%;
+      animation-duration:${1.5+Math.random()*2}s;animation-delay:${Math.random()*2}s;`;
+    s.appendChild(star);
+  }
+})();
+
+/* ====================================================
+   HOBBY GRID
+   ==================================================== */
+(function buildHobbyGrid(){
+  const grid = document.getElementById('hobby-grid');
+  HOBBIES.forEach(hobby => {
+    const card = document.createElement('div');
+    card.className = 'hobby-card';
+    card.onclick = (e) => completeHobby(hobby, e);
+    card.innerHTML = `
+      <span class="hobby-icon">${hobby.icon}</span>
+      <div class="hobby-name">${hobby.name}</div>
+      <div class="hobby-stat">${hobby.effects}</div>
+      <div class="hobby-counter">0</div>
+    `;
+    grid.appendChild(card);
+  });
+})();
+
+/* ====================================================
+   INITIAL CLOUDS
+   ==================================================== */
+function makeCloud(x, y, scale=1, dur=40){
+  const c  = document.createElement('div');
+  c.className = 'cloud';
+  c.style.cssText = `left:${x}px;top:${y}px;animation-duration:${dur}s;animation-delay:0s;`;
+  c.onclick = () => triggerRain();
+
+  const body = document.createElement('div');
+  body.className = 'cloud-body';
+  body.style.cssText = `width:${120*scale}px;height:${54*scale}px;position:relative;`;
+
+  const parts = [
+    {w:80,h:55,t:5,l:15},
+    {w:100,h:60,t:0,l:25},
+    {w:70,h:50,t:8,l:55},
+    {w:60,h:45,t:12,l:75},
+  ];
+  parts.forEach(p=>{
+    const sp=document.createElement('span');
+    sp.style.cssText=`width:${p.w*scale}px;height:${p.h*scale}px;top:${p.t*scale}px;left:${p.l*scale}px;`;
+    body.appendChild(sp);
+  });
+  c.appendChild(body);
+  document.getElementById('cloud-layer').appendChild(c);
+}
+makeCloud(-20, 60,  1.2, 50);
+makeCloud(-150,100, 0.85, 38);
+makeCloud(-80, 30,  0.7, 60);
+
+function addCloud(){
+  makeCloud(-200, 40+Math.random()*100, 0.6+Math.random()*0.8, 30+Math.random()*30);
+  toast("☁️ Cloud incoming!");
+}
+
+/* ====================================================
+   MODE SWITCHER
+   ==================================================== */
+const MODES = {
+  day:     { bg:'var(--sky-day)',     sun:'radial-gradient(circle at 40% 40%,#ffe066,#ffb300)', shadow:'0 0 40px 16px rgba(255,200,0,0.45)',  stars:0, fireflies:0 },
+  morning: { bg:'var(--sky-morning)', sun:'radial-gradient(circle at 40% 40%,#ffb347,#ff7043)', shadow:'0 0 40px 16px rgba(255,140,0,0.4)',    stars:0, fireflies:0 },
+  sunset:  { bg:'var(--sky-sunset)',  sun:'radial-gradient(circle at 40% 40%,#ff8c69,#ff4500)', shadow:'0 0 50px 20px rgba(255,80,0,0.4)',     stars:0, fireflies:0 },
+  night:   { bg:'var(--sky-night)',   sun:'radial-gradient(circle at 38% 38%,#e8e8d0,#bfc0a0)', shadow:'0 0 30px 10px rgba(200,210,180,0.4)', stars:1, fireflies:1 },
+  rain:    { bg:'var(--sky-rain)',    sun:'radial-gradient(circle at 40% 40%,#b0bec5,#78909c)', shadow:'0 0 20px 6px rgba(120,140,160,0.3)',  stars:0, fireflies:0 },
+};
+
+function setMode(mode){
+  currentMode = mode;
+  const m = MODES[mode];
+  document.body.style.background = m.bg;
+  const sm = document.getElementById('sunmoon');
+  sm.style.background  = m.sun;
+  sm.style.boxShadow   = m.shadow;
+  document.getElementById('stars').style.opacity = m.stars ? '1':'0';
+  document.body.classList.toggle('moon-mode', mode==='night');
+  spawnFireflies(m.fireflies);
+  if(mode==='rain') triggerRain(); else stopRain();
+  document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+mode)?.classList.add('active');
+  toast({ day:'☀️ Good day!', morning:'🌅 Rise & shine!', sunset:'🌇 Golden hour!', night:'🌙 Stargazing!', rain:'🌧️ Rainy day!' }[mode]);
+}
+
+/* ====================================================
+   RAIN + RAINBOW
+   ==================================================== */
+function triggerRain(){
+  const rl = document.getElementById('rain-layer');
+  if(rainActive){ stopRain(); return; }
+  rainActive = true;
+  rl.style.display = 'block';
+  for(let i=0;i<80;i++){
+    const d=document.createElement('div');
+    d.className='raindrop';
+    const h=10+Math.random()*20;
+    d.style.cssText=`left:${Math.random()*100}%;height:${h}px;
+      animation-duration:${0.5+Math.random()*0.6}s;animation-delay:${Math.random()*0.8}s;`;
+    rl.appendChild(d);
+  }
+  setTimeout(()=>{ document.getElementById('rainbow').classList.add('show'); }, 3000);
+  toast('🌧️ Rain! Click cloud to stop.');
+}
+function stopRain(){
+  rainActive = false;
+  const rl = document.getElementById('rain-layer');
+  rl.style.display='none'; rl.innerHTML='';
+  document.getElementById('rainbow').classList.remove('show');
+}
+
+/* ====================================================
+   PLANT WATERING
+   ==================================================== */
+const BLOOMS = ['🌸','🌺','🌻','🌼','💐','🌷','🌹','🏵️'];
+const GROW_LEVELS = [30,60,100,150,200];
+
+function waterPlant(e){
+  plantWaters++;
+  document.getElementById('plant-score').textContent = plantWaters;
+
+  const wd = document.getElementById('water-drops');
+  wd.style.display='block'; wd.innerHTML='';
+  for(let i=0;i<5;i++){
+    const d=document.createElement('span');
+    d.className='wdrop';
+    d.style.animationDelay=(i*0.08)+'s';
+    wd.appendChild(d);
+  }
+  setTimeout(()=>wd.style.display='none', 700);
+
+  const rpl=document.getElementById('water-ripple');
+  rpl.classList.remove('splash');
+  void rpl.offsetWidth;
+  rpl.classList.add('splash');
+
+  if(plantLevel < GROW_LEVELS.length){
+    const h = GROW_LEVELS[plantLevel];
+    document.getElementById('plant-stem').style.height = h+'px';
+    const head = document.getElementById('plant-head');
+    const size = 60 + plantLevel*18;
+    head.style.width=size+'px'; head.style.height=size+'px';
+    head.classList.add('grown');
+
+    if(plantLevel >= 1){
+      const bloom=document.createElement('span');
+      bloom.className='bloom';
+      bloom.textContent=BLOOMS[plantLevel % BLOOMS.length];
+      const angle=Math.random()*360;
+      const r=20+Math.random()*20;
+      bloom.style.cssText=`left:calc(50% + ${Math.cos(angle)*r}px);top:calc(50% + ${Math.sin(angle)*r}px);transform:translate(-50%,-50%);`;
+      document.getElementById('plant-blooms').appendChild(bloom);
+    }
+    plantLevel++;
+    toast(['💧 Watered!','🌱 Growing!','🌿 Lush!','🌸 Blooming!','🌳 Perfect!'][Math.min(plantLevel-1,4)]);
+  } else {
+    toast('🌳 Plant is fully grown! Masterpiece!');
+  }
+  showScore('+1 🌱', e);
+}
+
+/* ====================================================
+   BIRD FEEDING
+   ==================================================== */
+const BIRD_TYPES = ['🐦','🦜','🐤','🦚','🦢','🦆','🐧'];
+
+function feedBirds(e){
+  const feeder = document.getElementById('feeder-zone');
+  const rect = feeder.getBoundingClientRect();
+  for(let i=0;i<8;i++){
+    const s=document.createElement('div');
+    s.className='seed';
+    s.textContent='·';
+    s.style.cssText=`left:${rect.left+20+Math.random()*30}px;top:${rect.top+60}px;
+      position:fixed;font-size:${6+Math.random()*8}px;color:#c09328;`;
+    document.body.appendChild(s);
+    setTimeout(()=>s.remove(),900);
+  }
+
+  setTimeout(()=>{
+    const bc = document.getElementById('bird-container');
+    bc.innerHTML='';
+    const count = 1+Math.floor(Math.random()*3);
+    for(let i=0;i<count;i++){
+      setTimeout(()=>{
+        const b=document.createElement('div');
+        b.className='bird eating';
+        b.textContent=BIRD_TYPES[Math.floor(Math.random()*BIRD_TYPES.length)];
+        b.style.cssText=`right:${80+i*40}px;bottom:${55+Math.random()*20}px;`;
+        b.onclick=(ev)=>{ev.stopPropagation();birdsFed++;document.getElementById('bird-score').textContent=birdsFed;b.remove();showScore('+1 🐦',ev);toast('🐦 Flew away happy!');};
+        bc.appendChild(b);
+        setTimeout(()=>{ if(b.parentNode) b.remove(); }, 6000+i*1500);
+        birdsFed++;
+        document.getElementById('bird-score').textContent=birdsFed;
+      }, i*600);
+    }
+    toast(`🐦 ${count} bird${count>1?'s':''} came!`);
+  }, 500);
+}
+
+/* ====================================================
+   BUTTERFLIES
+   ==================================================== */
+function spawnButterflies(){
+  const layer = document.getElementById('butterfly-layer');
+  const count = 4 + Math.floor(Math.random()*4);
+  for(let i=0;i<count;i++){
+    setTimeout(()=>{
+      const b=document.createElement('div');
+      b.className='butterfly';
+      b.textContent=BUTTERFLY_EMOJIS[Math.floor(Math.random()*BUTTERFLY_EMOJIS.length)];
+      let x=50+Math.random()*(window.innerWidth-100);
+      let y=80+Math.random()*(window.innerHeight-300);
+      b.style.cssText=`left:${x}px;top:${y}px;`;
+      b.style.pointerEvents='all';
+      layer.appendChild(b);
+
+      let mx=0,my=0;
+      function moveButterfly(){
+        if(!b.parentNode) return;
+        mx+=(Math.random()-0.5)*4;
+        my+=(Math.random()-0.5)*4;
+        mx*=0.92; my*=0.92;
+        x=Math.max(10,Math.min(window.innerWidth-50,x+mx));
+        y=Math.max(60,Math.min(window.innerHeight-250,y+my));
+        b.style.left=x+'px'; b.style.top=y+'px';
+        requestAnimationFrame(moveButterfly);
+      }
+      moveButterfly();
+
+      b.onclick=(ev)=>{
+        ev.stopPropagation();
+        b.classList.add('caught');
+        butterfliesCaught++;
+        document.getElementById('butterfly-score').textContent=butterfliesCaught;
+        showScore('+5 🦋',ev);
+        toast(['🦋 Caught!','🎉 Got it!','⚡ Quick!','😂 Shook!'][Math.floor(Math.random()*4)]);
+        setTimeout(()=>b.remove(),500);
+      };
+      setTimeout(()=>{ if(b.parentNode) b.remove(); }, 12000+Math.random()*8000);
+    }, i*400);
+  }
+  toast(`🦋 ${count} here! Click to catch!`);
+}
+
+/* ====================================================
+   FALLING LEAVES
+   ==================================================== */
+function releaseLeaves(){
+  for(let i=0;i<14;i++){
+    setTimeout(()=>{
+      const lf=document.createElement('div');
+      lf.className='leaf';
+      lf.textContent=LEAF_EMOJIS[Math.floor(Math.random()*LEAF_EMOJIS.length)];
+      lf.style.cssText=`left:${Math.random()*100}%;top:-30px;font-size:${14+Math.random()*16}px;
+        animation-duration:${3+Math.random()*3}s;animation-delay:${Math.random()*0.5}s;`;
+      document.body.appendChild(lf);
+      setTimeout(()=>lf.remove(), 7000);
+    }, i*200);
+  }
+  toast('🍂 Leaves falling!');
+}
+
+/* ====================================================
+   FIREFLIES
+   ==================================================== */
+function spawnFireflies(active){
+  const fl = document.getElementById('firefly-layer');
+  fl.innerHTML='';
+  if(!active) return;
+  for(let i=0;i<20;i++){
+    const f=document.createElement('div');
+    f.className='firefly';
+    f.style.cssText=`left:${Math.random()*90}%;top:${20+Math.random()*60}%;
+      animation-duration:${1+Math.random()*2}s;animation-delay:${Math.random()*3}s;`;
+    fl.appendChild(f);
+  }
+}
+
+/* ====================================================
+   HOBBY COMPLETION
+   ==================================================== */
+function completeHobby(hobby, e){
+  hobbyScores[hobby.key]++;
+  hobbiesCompleted++;
+  document.getElementById('hobby-score').textContent = hobbiesCompleted;
+  
+  // Update counter
+  const cards = document.getElementById('hobby-grid').querySelectorAll('.hobby-card');
+  const hobbyIdx = HOBBIES.findIndex(h => h.key === hobby.key);
+  const card = cards[hobbyIdx];
+  card.querySelector('.hobby-counter').textContent = hobbyScores[hobby.key];
+
+  const msgs = {
+    reading: ['📚 Knowledge +','📖 Smart!','🧠 Wisdom!'],
+    playing: ['🎮 Fun!','😄 Joy!','🎉 Happy!'],
+    water: ['💧 Hydrated!','💙 Health!','😊 Fresh!'],
+    sleep: ['😴 Restored!','⚡ Recharged!','🌙 Rest!'],
+    study: ['🎓 Focused!','🧠 Learning!','📝 Smart!'],
+    meditate: ['🧘 Peace!','✨ Calm!','🌸 Zen!'],
+    art: ['🎨 Creative!','✨ Beauty!','🖼️ Art!'],
+    yoga: ['🤸 Stretched!','💪 Flex!','🌟 Balance!'],
+  };
+
+  const msg = msgs[hobby.key][Math.floor(Math.random()*msgs[hobby.key].length)];
+  toast(msg);
+  showScore(`+${hobby.energy} ${hobby.icon}`, e);
+}
+
+/* ====================================================
+   QUOTES
+   ==================================================== */
+let qIdx = 0;
+function newQuote(){
+  qIdx=(qIdx+1)%QUOTES.length;
+  const el=document.getElementById('quote-text');
+  el.style.opacity='0';
+  el.style.transform='translateY(-8px)';
+  el.style.transition='all 0.3s';
+  setTimeout(()=>{
+    el.textContent=QUOTES[qIdx];
+    el.style.opacity='1';
+    el.style.transform='translateY(0)';
+  },300);
+}
+setInterval(newQuote, 8000);
+
+/* ====================================================
+   GRASS TIMER
+   ==================================================== */
+setInterval(()=>{
+  const diff = Math.floor((Date.now()-startTime)/1000);
+  const h=Math.floor(diff/3600).toString().padStart(2,'0');
+  const m=Math.floor((diff%3600)/60).toString().padStart(2,'0');
+  const s=(diff%60).toString().padStart(2,'0');
+  document.getElementById('grass-timer').textContent=`${h}:${m}:${s}`;
+}, 1000);
+
+/* ====================================================
+   SCORE POPUP
+   ==================================================== */
+function showScore(text, e){
+  const pop=document.createElement('div');
+  pop.className='score-pop';
+  pop.textContent=text;
+  const x=(e?.clientX||window.innerWidth/2)-30;
+  const y=(e?.clientY||window.innerHeight/2)-20;
+  pop.style.cssText=`left:${x}px;top:${y}px;`;
+  document.body.appendChild(pop);
+  setTimeout(()=>pop.remove(),1300);
+}
+
+/* ====================================================
+   TOAST
+   ==================================================== */
+let toastTimer=null;
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+/* ====================================================
+   AUTO-EVENTS
+   ==================================================== */
+setInterval(()=>{
+  if(Math.random()<0.35) releaseLeaves();
+}, 15000);
+setInterval(()=>{
+  if(Math.random()<0.25) spawnButterflies();
+}, 20000);
+setInterval(()=>{
+  if(Math.random()<0.3) addCloud();
+}, 25000);
+
+/* ====================================================
+   INIT
+   ==================================================== */
+setTimeout(()=>toast('🌿 Welcome! Water plant, feed birds, catch butterflies, enjoy hobbies!'),800);
+</script>
+</body>
+</html>
